@@ -1,11 +1,19 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Head, Link } from "@inertiajs/react";
+import { Head, Link, router } from "@inertiajs/react";
 import lessons from "@/routes/lessons/index.js";
 import quizzes from "@/routes/quizzes";
 import LearnHubPageLayout from "@/Components/LearnHub/LearnHubPageLayout.jsx";
+import PendingTasksModal from "@/Components/LearnHub/PendingTasksModal";
 
 type AuthUser = { name: string; email: string };
 type StageStatus = "completed" | "active" | "locked";
+
+type PendingTask = {
+    id: number;
+    order: number;
+    title: string;
+    dueAt?: string | null;
+};
 
 type StageTopic = {
     code: string;
@@ -14,26 +22,81 @@ type StageTopic = {
     progress: number;
     status: StageStatus;
     duration?: string; // contoh: "15 Menit", "Skor 95 + Lulus"
-    kind?: "materi" | "latihan";
+    kind?: "materi" | "latihan" | "proyek";
     hasAttempt?: boolean;
 };
 
 /**
  * Tujuan tautan sebuah topik:
  * - Materi -> halaman lesson
+ * - Tugas proyek -> halaman unggah tugas stage
  * - Kuis yang sudah pernah dikerjakan -> halaman review (tinjau ulang)
- * - Kuis yang belum dikerjakan -> halaman kuis
+ * - Kuis yang belum dikerjakan -> halaman "Are you ready?"
  */
-function topicHref(topic: StageTopic): string {
+function topicHref(topic: StageTopic, stage: LearningStage): string {
+    if (topic.kind === "proyek") {
+        return stage.uploadUrl;
+    }
+
     if (topic.kind !== "latihan") {
         return lessons.show.url(topic.code);
     }
 
-    const stage = topic.code.replace("QUIZ-ST-", "");
+    const stageNumber = topic.code.replace("QUIZ-ST-", "");
 
     return topic.hasAttempt
-        ? quizzes.review.url(stage)
-        : quizzes.show.url(stage);
+        ? quizzes.review.url(stageNumber)
+        : stage.readyUrl;
+}
+
+/**
+ * Apakah topik kuis harus diblokir karena masih ada tugas proyek yang
+ * belum dikerjakan pada stage tersebut.
+ */
+function topicIsBlocked(topic: StageTopic, stage: LearningStage): boolean {
+    return (
+        topic.kind === "latihan" &&
+        !topic.hasAttempt &&
+        (stage.pendingTasks?.length ?? 0) > 0
+    );
+}
+
+type TopicActionProps = {
+    topic: StageTopic;
+    stage: LearningStage;
+    className: string;
+    children: import("react").ReactNode;
+    onBlocked: (stage: LearningStage) => void;
+};
+
+/**
+ * Merender tautan topik. Untuk kuis yang masih tertahan tugas, klik akan
+ * memunculkan modal "Tugas Belum Dikerjakan" alih-alih membuka kuis.
+ */
+function TopicAction({
+    topic,
+    stage,
+    className,
+    children,
+    onBlocked,
+}: TopicActionProps) {
+    if (topicIsBlocked(topic, stage)) {
+        return (
+            <button
+                type="button"
+                onClick={() => onBlocked(stage)}
+                className={className}
+            >
+                {children}
+            </button>
+        );
+    }
+
+    return (
+        <Link href={topicHref(topic, stage)} className={className}>
+            {children}
+        </Link>
+    );
 }
 
 type LearningStage = {
@@ -48,6 +111,9 @@ type LearningStage = {
     completedTopics: number;
     totalTopics: number;
     topics: StageTopic[];
+    pendingTasks?: PendingTask[];
+    uploadUrl?: string;
+    readyUrl?: string;
     completedAt?: string; // contoh: "12 Feb 2025"
     targetLabel?: string; // contoh: "Minggu ini"
 };
@@ -147,23 +213,38 @@ const BookIcon = ({ className }: { className?: string }) => (
 );
 
 /* ---------- Baris sub-materi ---------- */
-function TopicRow({ topic }: { topic: StageTopic }) {
+function TopicRow({
+    topic,
+    stage,
+    onBlocked,
+}: {
+    topic: StageTopic;
+    stage: LearningStage;
+    onBlocked: (stage: LearningStage) => void;
+}) {
     const base =
         "flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-sm";
 
     if (topic.status === "active") {
-        const href = topicHref(topic);
+        const blocked = topicIsBlocked(topic, stage);
+
         return (
-            <Link
-                href={href}
+            <TopicAction
+                topic={topic}
+                stage={stage}
+                onBlocked={onBlocked}
                 className={`${base} border-[var(--color-forest-muted)] bg-white shadow-sm transition-colors hover:bg-[var(--color-mint)]/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-forest)]`}
             >
                 <span className="flex min-w-0 items-center gap-2.5">
                     <span
                         aria-hidden="true"
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-forest)] text-[8px] text-white"
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[8px] ${
+                            blocked
+                                ? "bg-[var(--color-accent)] text-[var(--color-forest)]"
+                                : "bg-[var(--color-forest)] text-white"
+                        }`}
                     >
-                        ▶
+                        {blocked ? "!" : "▶"}
                     </span>
                     <span className="min-w-0">
                         <span className="block truncate font-semibold text-[var(--color-ink)]">
@@ -176,10 +257,20 @@ function TopicRow({ topic }: { topic: StageTopic }) {
                         )}
                     </span>
                 </span>
-                <span className="shrink-0 rounded-full bg-[var(--color-mint)] px-2.5 py-1 text-[10px] font-bold text-[var(--color-forest)]">
-                    {topic.progress > 0 ? "Lanjut" : "Mulai"}
+                <span
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                        blocked
+                            ? "bg-[var(--color-accent)]/40 text-[var(--color-forest)]"
+                            : "bg-[var(--color-mint)] text-[var(--color-forest)]"
+                    }`}
+                >
+                    {blocked
+                        ? "Tugas dulu"
+                        : topic.progress > 0
+                          ? "Lanjut"
+                          : "Mulai"}
                 </span>
-            </Link>
+            </TopicAction>
         );
     }
 
@@ -286,7 +377,13 @@ function LockedStageCard({ stage }: { stage: LearningStage }) {
 }
 
 /* Kartu besar: dipakai untuk stage yang sedang dipilih (status apa pun) */
-function ExpandedStageCard({ stage }: { stage: LearningStage }) {
+function ExpandedStageCard({
+    stage,
+    onBlocked,
+}: {
+    stage: LearningStage;
+    onBlocked: (stage: LearningStage) => void;
+}) {
     const isLocked = stage.status === "locked";
     const isCompleted = stage.status === "completed";
     const nextTopic = stage.topics.find((topic) => topic.status === "active");
@@ -347,7 +444,11 @@ function ExpandedStageCard({ stage }: { stage: LearningStage }) {
                 <ul className="flex flex-col gap-2">
                     {stage.topics.map((topic) => (
                         <li key={topic.code}>
-                            <TopicRow topic={topic} />
+                            <TopicRow
+                                topic={topic}
+                                stage={stage}
+                                onBlocked={onBlocked}
+                            />
                         </li>
                     ))}
                 </ul>
@@ -368,13 +469,14 @@ function ExpandedStageCard({ stage }: { stage: LearningStage }) {
                 )}
 
                 {stage.status === "active" && nextTopic && (
-                    <Link
-                        href={topicHref(nextTopic)}
+                    <TopicAction
+                        topic={nextTopic}
+                        stage={stage}
                         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--color-forest)] px-5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[var(--color-forest-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-forest)] focus-visible:ring-offset-2"
                     >
                         Lanjutkan Belajar Sekarang
                         <ArrowRightIcon className="h-4 w-4" />
-                    </Link>
+                    </TopicAction>
                 )}
                 {isCompleted && (
                     <Link
@@ -417,11 +519,13 @@ function CompactActiveStageCard({ stage }: { stage: LearningStage }) {
 function StageCard({
     stage,
     expanded = false,
+    onBlocked,
 }: {
     stage: LearningStage;
     expanded?: boolean;
+    onBlocked: (stage: LearningStage) => void;
 }) {
-    if (expanded) return <ExpandedStageCard stage={stage} />;
+    if (expanded) return <ExpandedStageCard stage={stage} onBlocked={onBlocked} />;
     if (stage.status === "active")
         return <CompactActiveStageCard stage={stage} />;
     if (stage.status === "locked") return <LockedStageCard stage={stage} />;
@@ -432,7 +536,15 @@ function StageCard({
 type TopicFilter = "all" | StageStatus;
 type CourseInfo = LearningPathProps["course"];
 
-function ListTopicRow({ topic }: { topic: StageTopic }) {
+function ListTopicRow({
+    topic,
+    stage,
+    onBlocked,
+}: {
+    topic: StageTopic;
+    stage: LearningStage;
+    onBlocked: (stage: LearningStage) => void;
+}) {
     const base =
         "flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-xs";
 
@@ -452,10 +564,11 @@ function ListTopicRow({ topic }: { topic: StageTopic }) {
     }
 
     if (topic.status === "active") {
-        const href = topicHref(topic);
         return (
-            <Link
-                href={href}
+            <TopicAction
+                topic={topic}
+                stage={stage}
+                onBlocked={onBlocked}
                 className={`${base} border border-[var(--color-mint)] bg-[var(--color-mint)]/40 font-semibold text-[var(--color-ink)] transition-colors hover:bg-[var(--color-mint)]/70`}
             >
                 <span className="flex min-w-0 items-center gap-2.5">
@@ -467,7 +580,7 @@ function ListTopicRow({ topic }: { topic: StageTopic }) {
                 <span className="shrink-0 font-bold text-[var(--color-forest)]">
                     Progres {topic.progress}%
                 </span>
-            </Link>
+            </TopicAction>
         );
     }
 
@@ -494,7 +607,13 @@ function ListTopicRow({ topic }: { topic: StageTopic }) {
     );
 }
 
-function TopicListCard({ stage }: { stage: LearningStage }) {
+function TopicListCard({
+    stage,
+    onBlocked,
+}: {
+    stage: LearningStage;
+    onBlocked: (stage: LearningStage) => void;
+}) {
     const isLocked = stage.status === "locked";
     const isActive = stage.status === "active";
     const nextTopic = stage.topics.find((t) => t.status === "active");
@@ -577,7 +696,11 @@ function TopicListCard({ stage }: { stage: LearningStage }) {
                 <ul className="mt-4 flex flex-col gap-2 rounded-xl border border-[var(--color-border)] p-2">
                     {stage.topics.map((topic) => (
                         <li key={topic.code}>
-                            <ListTopicRow topic={topic} />
+                            <ListTopicRow
+                                topic={topic}
+                                stage={stage}
+                                onBlocked={onBlocked}
+                            />
                         </li>
                     ))}
                 </ul>
@@ -596,13 +719,15 @@ function TopicListCard({ stage }: { stage: LearningStage }) {
                     </span>
                     {isActive ? (
                         nextTopic && (
-                            <Link
-                                href={topicHref(nextTopic)}
+                            <TopicAction
+                                topic={nextTopic}
+                                stage={stage}
+                                onBlocked={onBlocked}
                                 className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--color-forest)] px-4 text-xs font-bold text-white transition-colors hover:bg-[var(--color-forest-muted)]"
                             >
                                 Lanjut Belajar
                                 <ArrowRightIcon className="h-3.5 w-3.5" />
-                            </Link>
+                            </TopicAction>
                         )
                     ) : (
                         <Link
@@ -621,9 +746,11 @@ function TopicListCard({ stage }: { stage: LearningStage }) {
 function TopicListView({
     stages,
     course,
+    onBlocked,
 }: {
     stages: LearningStage[];
     course: CourseInfo;
+    onBlocked: (stage: LearningStage) => void;
 }) {
     const { lecturer, outcomes, tip } = course;
     const [filter, setFilter] = useState<TopicFilter>("all");
@@ -701,7 +828,11 @@ function TopicListView({
                     </p>
                 ) : (
                     visible.map((stage) => (
-                        <TopicListCard key={stage.number} stage={stage} />
+                        <TopicListCard
+                            key={stage.number}
+                            stage={stage}
+                            onBlocked={onBlocked}
+                        />
                     ))
                 )}
             </div>
@@ -778,6 +909,11 @@ export default function LearningPath({
 }: LearningPathProps) {
     const [viewMode, setViewMode] = useState<"path" | "topics">("path");
     const [showTip, setShowTip] = useState(true);
+    const [blockedStage, setBlockedStage] = useState<LearningStage | null>(
+        null,
+    );
+
+    const handleBlocked = (stage: LearningStage) => setBlockedStage(stage);
 
     const sectionRef = useRef<HTMLElement | null>(null);
     const [selectedStage, setSelectedStage] = useState<number>(
@@ -908,22 +1044,22 @@ export default function LearningPath({
                             </span>
                         </nav>
                         <div className="flex rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-1 shadow-sm">
-                            <button
+                            {/* <button
                                 type="button"
                                 aria-pressed={viewMode === "path"}
                                 onClick={() => setViewMode("path")}
                                 className={toggleClass(viewMode === "path")}
                             >
                                 Peta Belajar (Path)
-                            </button>
-                            <button
+                            </button> */}
+                            {/* <button
                                 type="button"
                                 aria-pressed={viewMode === "topics"}
                                 onClick={() => setViewMode("topics")}
                                 className={toggleClass(viewMode === "topics")}
                             >
                                 Daftar Topik
-                            </button>
+                            </button> */}
                         </div>
                     </div>
 
@@ -1053,6 +1189,7 @@ export default function LearningPath({
                                                     <StageCard
                                                         stage={stage}
                                                         expanded={isSelected}
+                                                        onBlocked={handleBlocked}
                                                     />
                                                 </div>
                                             </div>
@@ -1099,11 +1236,22 @@ export default function LearningPath({
                         </div>
                         <div className="grid gap-3 lg:grid-cols-2">
                             {stages.map((stage) => (
-                                <StageCard key={stage.number} stage={stage} />
+                                <StageCard
+                                    key={stage.number}
+                                    stage={stage}
+                                    onBlocked={handleBlocked}
+                                />
                             ))}
                         </div>
                     </section>
                 )}
+
+                <PendingTasksModal
+                    show={blockedStage !== null}
+                    tasks={blockedStage?.pendingTasks ?? []}
+                    uploadUrl={blockedStage?.uploadUrl ?? "#"}
+                    onClose={() => setBlockedStage(null)}
+                />
             </LearnHubPageLayout>
         </>
     );

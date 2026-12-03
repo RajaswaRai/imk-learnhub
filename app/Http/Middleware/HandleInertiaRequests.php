@@ -33,9 +33,12 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'auth' => [
                 'user' => $request->user(),
+                'isAdmin' => $request->user()?->isAdmin() ?? false,
             ],
             'flash' => [
                 'quizResult' => $request->session()->get('quiz_result'),
+                'status' => $request->session()->get('status'),
+                'importSummary' => $request->session()->get('import_summary'),
             ],
         ];
     }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\LearningContent;
 use App\LearningCurriculum;
 use App\LearningProgress;
+use App\Models\ProjectAssignment;
 use App\Models\QuizAttempt;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,47 @@ use Inertia\Response;
 
 class QuizController extends Controller
 {
+    public function ready(Request $request, int $stage): Response
+    {
+        abort_unless($stage >= 1 && $stage <= 8, 404);
+        $quiz = LearningCurriculum::quiz($stage);
+        abort_unless($quiz !== null, 404);
+
+        $progress = new LearningProgress($request->user());
+        abort_unless($progress->isStageUnlocked($stage), 403);
+
+        if ($progress->hasPendingProjects($stage)) {
+            return Inertia::render('QuizReady', [
+                'semester' => 'Semester Ganjil 2026/2027',
+                'stage' => $stage,
+                'pendingTasks' => $this->pendingTaskPayload($progress, $stage),
+                'uploadUrl' => route('projects.show', ['stage' => $stage], false),
+            ]);
+        }
+
+        $meta = LearningContent::quizzes()[$stage];
+
+        return Inertia::render('QuizReady', [
+            'semester' => 'Semester Ganjil 2026/2027',
+            'stage' => $stage,
+            'pendingTasks' => [],
+            'uploadUrl' => route('projects.show', ['stage' => $stage], false),
+            'quiz' => [
+                'stage' => $stage,
+                'title' => 'Kuis Evaluasi Stage '.$stage,
+                'description' => $meta['description'],
+                'topics' => $meta['topics'],
+                'timeLimitMinutes' => $meta['time_limit_minutes'],
+                'questionCount' => count($quiz),
+                'passingScore' => LearningProgress::PASSING_SCORE,
+                'passingCorrectCount' => 4,
+                'bestScore' => $progress->bestScoreFor($stage),
+                'passed' => $progress->hasPassedStage($stage),
+                'startUrl' => route('quizzes.show', ['stage' => $stage], false),
+            ],
+        ]);
+    }
+
     public function show(Request $request, int $stage): Response
     {
         abort_unless($stage >= 1 && $stage <= 8, 404);
@@ -21,6 +63,10 @@ class QuizController extends Controller
 
         $progress = new LearningProgress($request->user());
         abort_unless($progress->isStageUnlocked($stage), 403);
+
+        if ($progress->hasPendingProjects($stage)) {
+            return redirect()->route('quizzes.ready', ['stage' => $stage]);
+        }
 
         $meta = LearningContent::quizzes()[$stage];
         $questions = array_map(static function (array $question, int $index) use ($meta): array {
@@ -40,6 +86,12 @@ class QuizController extends Controller
 
         return Inertia::render('Quiz', [
             'semester' => 'Semester Ganjil 2026/2027',
+            'projectRequirement' => [
+                'required' => true,
+                'pending' => $progress->hasPendingProjects($stage),
+                'tasks' => $this->pendingTaskPayload($progress, $stage),
+                'uploadUrl' => route('projects.show', ['stage' => $stage], false),
+            ],
             'quiz' => [
                 'stage' => $stage,
                 'title' => 'Kuis Evaluasi Stage '.$stage,
@@ -66,6 +118,12 @@ class QuizController extends Controller
 
         $progress = new LearningProgress($request->user());
         abort_unless($progress->isStageUnlocked($stage), 403);
+
+        if ($progress->hasPendingProjects($stage)) {
+            return redirect()
+                ->route('projects.show', ['stage' => $stage])
+                ->with('status', 'Selesaikan seluruh tugas proyek terlebih dahulu sebelum mengerjakan kuis.');
+        }
 
         $validated = $request->validate([
             'answers' => ['present', 'array'],
@@ -156,5 +214,21 @@ class QuizController extends Controller
                 'review' => $review,
             ],
         ]);
+    }
+
+    /**
+     * @return array<int, array{id: int, order: int, title: string, dueAt: string|null}>
+     */
+    private function pendingTaskPayload(LearningProgress $progress, int $stage): array
+    {
+        return $progress->pendingProjectsFor($stage)
+            ->values()
+            ->map(static fn (ProjectAssignment $assignment, int $index): array => [
+                'id' => $assignment->id,
+                'order' => $index + 1,
+                'title' => $assignment->title,
+                'dueAt' => $assignment->due_at?->toIso8601String(),
+            ])
+            ->all();
     }
 }

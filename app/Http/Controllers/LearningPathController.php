@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\LearningCurriculum;
 use App\LearningProgress;
+use App\Models\ProjectAssignment;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -53,6 +54,53 @@ class LearningPathController extends Controller
             $bestScore = $progress->bestScoreFor($number);
             $quizPassed = $progress->hasPassedStage($number);
             $hasAttempt = $progress->hasAttemptedStage($number);
+
+            $projectAssignments = ProjectAssignment::query()
+                ->where('stage', $number)
+                ->where('is_published', true)
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get();
+
+            $submittedAssignmentIds = $projectAssignments->isNotEmpty()
+                ? $progress->submittedAssignmentIdsFor($number)
+                : [];
+
+            $completedProjects = 0;
+            $pendingTasks = [];
+
+            foreach ($projectAssignments as $index => $assignment) {
+                $projectSubmitted = in_array($assignment->id, $submittedAssignmentIds, true);
+                $completedProjects += $projectSubmitted ? 1 : 0;
+
+                if (! $projectSubmitted) {
+                    $pendingTasks[] = [
+                        'id' => $assignment->id,
+                        'order' => $index + 1,
+                        'title' => $assignment->title,
+                        'dueAt' => $assignment->due_at?->toIso8601String(),
+                    ];
+                }
+
+                $topics[] = [
+                    'code' => 'PROJECT-ST-'.$number.'-'.$assignment->id,
+                    'title' => $assignment->title,
+                    'note' => $assignment->due_at === null
+                        ? 'Unggah berkas proyek'
+                        : 'Tenggat '.$assignment->due_at->translatedFormat('d M Y'),
+                    'progress' => $projectSubmitted ? 100 : 0,
+                    'status' => match (true) {
+                        $projectSubmitted => 'completed',
+                        $status === 'locked' => 'locked',
+                        default => 'active',
+                    },
+                    'duration' => $projectSubmitted ? 'Terkumpul' : 'Belum diunggah',
+                    'kind' => 'proyek',
+                    'hasAttempt' => $projectSubmitted,
+                    'href' => route('projects.show', ['stage' => $number], false),
+                ];
+            }
+
             $topics[] = [
                 'code' => 'QUIZ-ST-'.$number,
                 'title' => 'Kuis Stage '.$number,
@@ -73,7 +121,8 @@ class LearningPathController extends Controller
             ];
 
             $completedTopics = $progress->completedModulesInStage($number)
-                + ($quizPassed ? 1 : 0);
+                + ($quizPassed ? 1 : 0)
+                + $completedProjects;
 
             $stages[] = [
                 'number' => $number,
@@ -85,8 +134,11 @@ class LearningPathController extends Controller
                 'outcome' => $number === 4 || $number === 8 ? 'Review evaluasi RPS' : 'Materi dan kuis penguatan',
                 'sessionMinutes' => $lessons[$number.'.1']['minutes'] + $lessons[$number.'.2']['minutes'],
                 'completedTopics' => $completedTopics,
-                'totalTopics' => 3,
+                'totalTopics' => count($topics),
                 'topics' => $topics,
+                'pendingTasks' => $pendingTasks,
+                'uploadUrl' => route('projects.show', ['stage' => $number], false),
+                'readyUrl' => route('quizzes.ready', ['stage' => $number], false),
             ];
         }
 

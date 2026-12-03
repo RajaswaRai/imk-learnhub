@@ -1,8 +1,10 @@
-import { Link } from "@inertiajs/react";
+import { Link, usePage } from "@inertiajs/react";
 import { dashboard } from "@/routes";
+import admin from "@/routes/admin";
 import learningPath from "@/routes/learning-path";
 import profile from "@/routes/profile";
 import progress from "@/routes/progress";
+import sandbox from "@/routes/sandbox";
 
 const assetPath = "/images/learnhub-dashboard/";
 
@@ -25,6 +27,12 @@ const navigationItems = [
         href: progress.index.url(),
         icon: "imgContainer21.svg",
     },
+    {
+        activeRoute: "sandbox",
+        label: "Sandbox Coding",
+        href: sandbox.index.url(),
+        icon: "imgContainer17.svg",
+    },
 ];
 
 /**
@@ -32,7 +40,7 @@ const navigationItems = [
  *   user: { name: string, email: string },
  *   isOpen: boolean,
  *   onClose: () => void,
- *   activeRoute?: 'dashboard' | 'learningPath' | 'progress' | 'lesson'
+ *   activeRoute?: 'dashboard' | 'learningPath' | 'progress' | 'lesson' | 'sandbox'
  * }} props
  */
 export default function DashboardSidebar({
@@ -41,6 +49,8 @@ export default function DashboardSidebar({
     onClose,
     activeRoute = "dashboard",
 }) {
+    const isAdmin = usePage().props.auth?.isAdmin ?? false;
+
     const initials = user.name
         .split(/\s+/)
         .filter(Boolean)
@@ -119,10 +129,27 @@ export default function DashboardSidebar({
                     })}
                 </nav>
 
+                {isAdmin && (
+                    <Link
+                        href={admin.academicYears.index.url()}
+                        onClick={onClose}
+                        className="mt-auto flex h-10 items-center gap-2.5 border-t border-[var(--color-border)]/70 px-4 text-[13px] font-semibold text-[var(--color-forest)] transition-colors hover:bg-[var(--color-mint)]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-forest)]"
+                    >
+                        <img
+                            src={`${assetPath}imgContainer19.svg`}
+                            alt=""
+                            className="h-4 w-4 object-contain"
+                        />
+                        Panel Administrator
+                    </Link>
+                )}
+
                 <Link
                     href={profile.edit.url()}
                     onClick={onClose}
-                    className="mt-auto flex min-h-14 items-center gap-2.5 border-t border-[var(--color-border)]/70 px-4 py-3 transition-colors hover:bg-[var(--color-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-forest)]"
+                    className={`${
+                        isAdmin ? "" : "mt-auto "
+                    }flex min-h-14 items-center gap-2.5 border-t border-[var(--color-border)]/70 px-4 py-3 transition-colors hover:bg-[var(--color-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-forest)]`}
                 >
                     <span
                         aria-hidden="true"

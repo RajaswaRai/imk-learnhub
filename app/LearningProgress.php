@@ -3,6 +3,8 @@
 namespace App;
 
 use App\Models\ModuleProgress;
+use App\Models\ProjectAssignment;
+use App\Models\ProjectSubmission;
 use App\Models\QuizAttempt;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -112,6 +114,62 @@ class LearningProgress
     public function isStageUnlocked(int $stage): bool
     {
         return ($this->stageStatuses()[$stage] ?? 'locked') !== 'locked';
+    }
+
+    /**
+     * Whether the user has already uploaded a project submission for a stage.
+     */
+    public function hasSubmittedProject(int $stage): bool
+    {
+        return ProjectSubmission::query()
+            ->where('user_id', $this->user->id)
+            ->whereHas('assignment', fn ($query) => $query->where('stage', $stage))
+            ->exists();
+    }
+
+    /**
+     * Published project assignments for a stage that have not been submitted yet.
+     *
+     * @return Collection<int, ProjectAssignment>
+     */
+    public function pendingProjectsFor(int $stage): Collection
+    {
+        $submittedAssignmentIds = ProjectSubmission::query()
+            ->where('user_id', $this->user->id)
+            ->pluck('project_assignment_id')
+            ->all();
+
+        return ProjectAssignment::query()
+            ->where('stage', $stage)
+            ->where('is_published', true)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get()
+            ->reject(fn (ProjectAssignment $assignment): bool => in_array($assignment->id, $submittedAssignmentIds, true))
+            ->values();
+    }
+
+    /**
+     * Whether every published project assignment for a stage has a submission.
+     */
+    public function hasPendingProjects(int $stage): bool
+    {
+        return $this->pendingProjectsFor($stage)->isNotEmpty();
+    }
+
+    /**
+     * Assignment ids (within a stage) that the user has already submitted.
+     *
+     * @return array<int, int>
+     */
+    public function submittedAssignmentIdsFor(int $stage): array
+    {
+        return ProjectSubmission::query()
+            ->where('user_id', $this->user->id)
+            ->whereHas('assignment', fn ($query) => $query->where('stage', $stage))
+            ->pluck('project_assignment_id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
     }
 
     /**

@@ -28,10 +28,18 @@ type QuizQuestion = {
     order_index: number;
 };
 
+type ProjectRequirement = {
+    required: boolean;
+    submitted: boolean;
+    uploadUrl: string;
+    title: string | null;
+};
+
 type QuizProps = {
     auth: { user: AuthUser };
     semester: string;
     flash?: { quizResult?: QuizResultFlash | null };
+    projectRequirement?: ProjectRequirement | null;
     quiz: {
         stage: number;
         title: string;
@@ -63,7 +71,13 @@ function formatTime(totalSeconds: number): string {
     return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
-export default function Quiz({ auth, semester, flash, quiz }: QuizProps) {
+export default function Quiz({
+    auth,
+    semester,
+    flash,
+    projectRequirement,
+    quiz,
+}: QuizProps) {
     const storageKey = `quiz-draft-stage-${quiz.stage}`;
     const quizResult = flash?.quizResult ?? null;
     const [showResultModal, setShowResultModal] = useState(Boolean(quizResult));
@@ -276,6 +290,27 @@ export default function Quiz({ auth, semester, flash, quiz }: QuizProps) {
                         Kuis Evaluasi Stage {quiz.stage}
                     </span>
                 </nav>
+
+                {projectRequirement?.required && !projectRequirement.submitted && (
+                    <div
+                        role="alert"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--color-accent)] bg-[var(--color-accent)]/30 px-4 py-3"
+                    >
+                        <p className="text-xs font-semibold text-[var(--color-forest)]">
+                            Unggah berkas tugas proyek
+                            {projectRequirement.title
+                                ? ` "${projectRequirement.title}"`
+                                : ""}{" "}
+                            terlebih dahulu sebelum mengerjakan kuis.
+                        </p>
+                        <Link
+                            href={projectRequirement.uploadUrl}
+                            className="inline-flex min-h-9 items-center rounded-xl bg-[var(--color-forest)] px-4 text-[11px] font-bold text-white hover:bg-[var(--color-forest-muted)]"
+                        >
+                            Unggah Tugas Proyek
+                        </Link>
+                    </div>
+                )}
 
                 <header className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-sm sm:p-7">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">

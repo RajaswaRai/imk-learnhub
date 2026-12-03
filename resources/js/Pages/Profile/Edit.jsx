@@ -14,7 +14,7 @@ export default function Edit({
     const { data, setData, patch, processing, errors, reset, isDirty } =
         useForm({
             name: user.name ?? "",
-            email: user.email ?? "",
+            // email: user.email ?? "",
         });
 
     const submit = (e) => {
@@ -72,7 +72,7 @@ export default function Edit({
                                 <h2 className="truncate text-xl font-bold text-[var(--color-ink)]">
                                     {user.name}
                                 </h2>
-                                <p className="truncate text-xs text-[var(--color-muted)]">
+                                {/* <p className="truncate text-xs text-[var(--color-muted)]">
                                     {profile?.studyProgram ?? "-"}
                                     {profile?.campus
                                         ? ` · ${profile.campus}`
@@ -92,7 +92,7 @@ export default function Edit({
                                     <span className="rounded-full bg-[var(--color-mint)] px-2.5 py-1 text-[var(--color-forest)]">
                                         Mahasiswa Aktif
                                     </span>
-                                </div>
+                                </div> */}
                             </div>
                         </div>
 
@@ -155,7 +155,7 @@ export default function Edit({
                                     />
                                 </div>
 
-                                <div>
+                                {/* <div>
                                     <label htmlFor="nrp" className={labelClass}>
                                         NRP
                                     </label>
@@ -166,7 +166,7 @@ export default function Edit({
                                         disabled
                                         className={fieldClass}
                                     />
-                                </div>
+                                </div> */}
 
                                 <div>
                                     <label
@@ -176,6 +176,7 @@ export default function Edit({
                                         Email
                                     </label>
                                     <input
+                                        disabled={true}
                                         id="email"
                                         type="email"
                                         value={data.email}
@@ -191,7 +192,7 @@ export default function Edit({
                                     />
                                 </div>
 
-                                <div>
+                                {/* <div>
                                     <label
                                         htmlFor="program"
                                         className={labelClass}
@@ -205,7 +206,7 @@ export default function Edit({
                                         disabled
                                         className={fieldClass}
                                     />
-                                </div>
+                                </div> */}
                             </div>
 
                             <div className="mt-5 flex justify-end gap-2">
@@ -231,7 +232,7 @@ export default function Edit({
                     </section>
 
                     {/* ---------- Keamanan ---------- */}
-                    <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--color-border)] bg-white p-5 shadow-sm">
+                    {/* <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--color-border)] bg-white p-5 shadow-sm">
                         <div>
                             <h2 className="text-base font-bold text-[var(--color-ink)]">
                                 Keamanan
@@ -248,7 +249,7 @@ export default function Edit({
                         >
                             Ganti kata sandi
                         </Link>
-                    </section>
+                    </section> */}
 
                     {/* ---------- Keluar ---------- */}
                     <div>
